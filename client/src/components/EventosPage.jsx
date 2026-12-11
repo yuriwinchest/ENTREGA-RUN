@@ -887,7 +887,7 @@ export default function EventosPage({
           <EventoMedicoModal
             event={events.find((ev) => ev.id === medicoEventId)}
             events={events}
-            canManageLinks={Boolean(user?.isPrincipal)}
+            canManageLinks={Boolean(user?.isPrincipal || (user?.role === 'TEAM_ADMIN' && user.teamId))}
             onClose={() => setMedicoEventId(null)}
             onOpenOperacao={() => {
               setMedicoEventId(null)

@@ -13,7 +13,7 @@ Autor: Codex/Tony · 2026-10-21 · Fase A, entrega para homologação B. Yuri au
 ## Comportamento e aceite
 
 - Ao abrir Emergência médica, a aplicação registra um endereço permanente antes de liberar PNG/SVG. O endereço existente `/emergencia/<id>` continua válido; não depende do nome do evento.
-- Super Admin abre **Reaproveitar QR Code já impresso**, informa o link/código, confere o endereço, escolhe um evento não arquivado e confirma nome/data/lista de atletas. Somente códigos conhecidos (registro ou exclusão antiga) são aceitos. Um código com destino ainda disponível não pode ser transferido para outro evento: primeiro arquivar ou excluir a origem.
+- O administrador principal ou o administrador de equipe abre **Reaproveitar QR Code já impresso**, informa o link/código, confere o endereço, escolhe um evento não arquivado e confirma nome/data/lista de atletas. Para o administrador de equipe, o evento associado ao QR e o novo destino devem pertencer à mesma equipe do usuário. Um código com destino ainda disponível exige arquivar ou excluir a origem antes da transferência.
 - O vínculo é direto, sem cadeia de redirecionamentos. Todas as rotas públicas (evento, busca, ficha e ocorrência) resolvem o mesmo destino. O endereço impresso é mantido; nome/data exibidos pertencem ao destino.
 - Busca/ficha/ocorrência enviam o evento que a pessoa conferiu na abertura. Se o QR mudou de destino, o servidor recusa com409 e a tela exige recarregar. Isso evita enviar uma ocorrência de uma página antiga para outra corrida.
 - Nenhuma ficha, planilha ou ocorrência antiga é copiada na transferência. Importar e conferir a lista do novo evento continua obrigatório para o operador.
@@ -25,7 +25,9 @@ Autor: Codex/Tony · 2026-10-21 · Fase A, entrega para homologação B. Yuri au
 
 `server/emergencyLinks.js` guarda `data/emergency_links.json` no volume existente, com substituição atômica, permissão0600, revisão por código e histórico de origem/destino/autor/data. O registro não guarda nomes de atletas, saúde, CPF ou telefone. Registro corrompido impede inicialização para evitar atribuição silenciosa de endereço.
 
-Novos endpoints: POST `/api/events/:id/emergency-links` (Admin/Sub-Admin com acesso ao evento), GET `/api/emergency-links/preview`, PUT `/api/emergency-links/binding` e POST `/api/events/:id/archive` (somente Super Admin). A revisão esperada bloqueia confirmação baseada em vínculo antigo. Rotas médicas autenticadas continuam usando o evento original; não seguem aliases públicos.
+Novos endpoints: POST `/api/events/:id/emergency-links` (Admin/Sub-Admin com acesso ao evento), GET `/api/emergency-links/preview` e PUT `/api/emergency-links/binding` permitem o administrador principal ou o administrador de equipe dentro do próprio escopo. POST `/api/events/:id/archive` segue as permissões de arquivamento do evento. A revisão esperada bloqueia confirmação baseada em vínculo antigo. Rotas médicas autenticadas continuam usando o evento original; não seguem aliases públicos.
+
+Antes da exclusão, o registro guarda a equipe que detém o evento. Isso preserva a propriedade de todos os endereços que apontam para ele. Para eventos já excluídos sem equipe comprovável, a recuperação permanece com o administrador principal.
 
 O snapshot de dados existente já inclui o novo arquivo; o gate agora detecta perda/regressão do vínculo. Conservar o volume e o registro em qualquer atualização. Depois que houver transferência/arquivamento real, não publicar servidor antigo que ignore os vínculos e o estado Arquivado: isso quebra QR transferido e pode reabrir página arquivada. Reversão exige manter essas proteções ou indisponibilizar a emergência pública até reaplicar o código compatível. Não apagar o registro para voltar versão.
 

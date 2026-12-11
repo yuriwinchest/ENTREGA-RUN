@@ -31,6 +31,7 @@ export default function EmergencyLinksManager({ event, events, onChanged }) {
     setBusy(false)
     if (!response.ok) {
       setConfirmed(false)
+      if (response.status === 409) setPreview(null)
       return setMessage(response.data?.message || 'Não foi possível salvar o vínculo.')
     }
     setPreview(null)

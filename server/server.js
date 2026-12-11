@@ -945,11 +945,12 @@ app.delete('/api/events/:eventId', requireAuth, (req, res) => {
   }
 
   const eventId = String(req.params.eventId || '').trim().slice(0, 64)
-  if (!inMemoryEvents.some((event) => event.id === eventId)) return res.status(404).json({ ok: false, message: 'Evento não encontrado.' })
+  const event = inMemoryEvents.find((item) => item.id === eventId)
+  if (!event) return res.status(404).json({ ok: false, message: 'Evento não encontrado.' })
   if (req.body?.confirmQrInvalidation !== true) return res.status(409).json({ ok: false, message: 'A exclusão desativa os QR Codes vinculados e apaga os dados de saúde. Prefira arquivar ou confirme esse efeito.' })
   try {
-    emergencyLinks.issue(eventId, req.session.userId)
-    preserveDeletedEventAthletes(DATA_DIR, inMemoryEvents.find((e) => e.id === eventId), loadAthletesForEvent(eventId))
+    emergencyLinks.preserveForDeletion(eventId, teamOf(event), req.session.userId)
+    preserveDeletedEventAthletes(DATA_DIR, event, loadAthletesForEvent(eventId))
     fs.rmSync(getAthletesFilePath(eventId), { force: true })
   } catch {
     return res.status(503).json({ ok: false, message: 'Não foi possível guardar os atletas na base de clientes. Evento não excluído.' })
@@ -981,25 +982,44 @@ app.post('/api/events/:eventId/emergency-links', requireAuth, (req, res) => {
   } catch { res.status(503).json({ ok: false, message: 'Falha ao salvar o endereço permanente. Tente novamente.' }) }
 })
 
+function canManageEmergencyLink(session, code, source) {
+  if (session.isPrincipal) return true
+  if (session.role !== 'TEAM_ADMIN' || !teamOf(session)) return false
+  const sourceId = emergencyLinks.get(code)?.eventId || code
+  const ownerTeamId = source ? teamOf(source) : emergencyLinks.deletedEventOwner(sourceId)
+  return ownerTeamId === teamOf(session)
+}
+
 app.get('/api/emergency-links/preview', requireAuth, (req, res) => {
-  if (!req.session.isPrincipal) return res.status(403).json({ ok: false, message: 'Somente o administrador principal pode transferir um QR.' })
   const code = String(req.query.code || '')
   if (!EMERGENCY_CODE.test(code)) return res.status(400).json({ ok: false, message: 'Código inválido.' })
   const link = emergencyLinks.get(code)
   const previous = inMemoryEvents.find((event) => event.id === (link?.eventId || code))
+  if (!canManageEmergencyLink(req.session, code, previous)) {
+    return res.status(403).json({ ok: false, message: 'Este QR não está disponível para a sua organização. Confira o código ou procure o administrador principal.' })
+  }
   if (!link && !previous && !deletedEventIds.has(code)) return res.status(404).json({ ok: false, message: 'Endereço antigo não encontrado. Confira o QR impresso.' })
   res.json({ ok: true, code, revision: link?.revision || 0, previous: previous ? { id: previous.id, name: previous.name, date: previous.date, status: previous.status } : null })
 })
 
 app.put('/api/emergency-links/binding', requireAuth, (req, res) => {
-  if (!req.session.isPrincipal) return res.status(403).json({ ok: false, message: 'Somente o administrador principal pode transferir um QR.' })
+  const { code: rawCode, targetEventId, expectedRevision, confirmed } = req.body || {}
+  const code = String(rawCode || '')
+  if (!EMERGENCY_CODE.test(code)) return res.status(400).json({ ok: false, message: 'Código inválido.' })
+  const findEvent = (id) => inMemoryEvents.find((event) => event.id === id)
+  const source = findEvent(emergencyLinks.get(code)?.eventId || code)
+  if (!canManageEmergencyLink(req.session, code, source)) {
+    return res.status(403).json({ ok: false, message: 'Este QR não está disponível para a sua organização. Confira o código ou procure o administrador principal.' })
+  }
+  const target = findEvent(targetEventId)
+  if (!req.session.isPrincipal && !canAccessEvent(req.session, target)) {
+    return res.status(403).json({ ok: false, message: 'Escolha um evento da sua organização.' })
+  }
   if (fs.existsSync(path.join(DATA_DIR, '.emergency-links-release-pending'))) return res.status(503).json({ ok: false, message: 'Atualização em validação. Aguarde alguns instantes e tente novamente.' })
-  const { code, targetEventId, expectedRevision, confirmed } = req.body || {}
-  const target = inMemoryEvents.find((event) => event.id === targetEventId)
   if (!target || target.status === 'ARQUIVADO') return res.status(400).json({ ok: false, message: 'Escolha um evento não arquivado.' })
   if (confirmed !== true) return res.status(400).json({ ok: false, message: 'Confirme o evento, a data e a lista de atletas do destino.' })
   try {
-    const result = emergencyLinks.bind({ code: String(code || ''), eventId: target.id, expectedRevision, actor: req.session.userId, knownDeleted: deletedEventIds.has(code), currentEvent: (id) => inMemoryEvents.find((event) => event.id === id) })
+    const result = emergencyLinks.bind({ code, eventId: target.id, expectedRevision, actor: req.session.userId, knownDeleted: deletedEventIds.has(code), currentEvent: findEvent })
     if (result.status) return res.status(result.status).json({ ok: false, message: result.message })
     res.json({ ok: true, link: result.link })
   } catch { res.status(503).json({ ok: false, message: 'Falha ao salvar o vínculo. Nenhuma transferência foi confirmada.' }) }

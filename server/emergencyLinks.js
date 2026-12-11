@@ -12,12 +12,7 @@ export function createEmergencyLinksStore(dataDir) {
     if (state.version !== 1 || !state.links || !Array.isArray(state.history)) throw new Error('Registro de QR inválido; restaure o backup antes de iniciar.')
   }
   const get = (code) => Object.hasOwn(state.links, code) ? state.links[code] : null
-  function change(code, eventId, actor) {
-    const previous = get(code)
-    const at = new Date().toISOString()
-    const next = structuredClone(state)
-    next.links[code] = { code, eventId, revision: (previous?.revision || 0) + 1, createdAt: previous?.createdAt || at, updatedAt: at }
-    next.history.push({ code, from: previous?.eventId || null, to: eventId, by: actor, at })
+  function save(next) {
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 })
     const temp = `${file}.${crypto.randomUUID()}.tmp`
     try {
@@ -25,10 +20,29 @@ export function createEmergencyLinksStore(dataDir) {
       fs.renameSync(temp, file)
       state = next
     } finally { fs.rmSync(temp, { force: true }) }
+  }
+  function change(code, eventId, actor) {
+    const previous = get(code)
+    const at = new Date().toISOString()
+    const next = structuredClone(state)
+    next.links[code] = { code, eventId, revision: (previous?.revision || 0) + 1, createdAt: previous?.createdAt || at, updatedAt: at }
+    next.history.push({ code, from: previous?.eventId || null, to: eventId, by: actor, at })
+    save(next)
     return get(code)
   }
   return {
     get,
+    deletedEventOwner(eventId) {
+      const owners = state.deletedEventOwners || {}
+      return Object.hasOwn(owners, eventId) ? owners[eventId] : undefined
+    },
+    preserveForDeletion(eventId, teamId, actor) {
+      this.issue(eventId, actor)
+      if (this.deletedEventOwner(eventId) === teamId) return
+      const next = structuredClone(state)
+      next.deletedEventOwners = { ...next.deletedEventOwners, [eventId]: teamId }
+      save(next)
+    },
     resolve(code) { return get(code)?.eventId ?? (get(code) ? null : code) },
     reserved(code) { return Boolean(get(code)) },
     forEvent(id) { return Object.values(state.links).filter((link) => link.eventId === id) },

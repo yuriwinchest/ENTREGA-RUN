@@ -18,6 +18,7 @@ test('equipes isoladas no HTTP: hierarquia, recursos, sync e sessões persistent
     { id: 'legacy-admin', name: 'ADMIN LEGADO', email: 'legacy-admin@example.test', passwordHash: hashPassword(password), role: 'ADMIN', eventId: 'all', status: 'ATIVO' },
   ]))
   fs.writeFileSync(path.join(dir, 'events.json'), JSON.stringify([{ id: 'legacy-event', name: 'ACERVO PRINCIPAL', status: 'PLANEJADO' }]))
+  fs.writeFileSync(path.join(dir, 'deleted_events.json'), JSON.stringify(['legacy-unknown-qr']))
   let child, base, principal, a, b, aToken, bToken, legacyToken, supervisor, supervisorToken, operator, operatorToken
   const stop = async () => {
     if (child && child.exitCode === null && child.signalCode === null) await new Promise((resolve) => { child.once('exit', resolve); child.kill() })
@@ -191,6 +192,55 @@ test('equipes isoladas no HTTP: hierarquia, recursos, sync e sessões persistent
       assert.equal((await request('/api/events/team-b-event/athletes', 'GET', undefined, principal)).status, 200)
       assert.equal((await request('/api/events/team-b-event/operators', 'GET', undefined, principal)).status, 200)
       assert.equal((await request('/api/events/team-b-event', 'PUT', { name: 'PRINCIPAL EDITOU B' }, principal)).status, 200)
+    })
+
+    await t.test('administrador de equipe redireciona QR próprio arquivado ou excluído e conserva o endereço público', async () => {
+      const source = 'qr-own-source'
+      const firstTarget = 'qr-own-target'
+      const finalTarget = 'team-a-event'
+      const issue = (id) => request(`/api/events/${id}/emergency-links`, 'POST', undefined, aToken)
+      const preview = (code, token = aToken) => request(`/api/emergency-links/preview?code=${code}`, 'GET', undefined, token)
+      const bind = (code, targetEventId, expectedRevision, { token = aToken, confirmed = true } = {}) =>
+        request('/api/emergency-links/binding', 'PUT', { code, targetEventId, expectedRevision, confirmed }, token)
+      const openPublic = (code) => request(`/api/public/emergencia/${code}`)
+      for (const id of [source, firstTarget]) {
+        assert.equal((await request('/api/events', 'POST', { id, name: id, status: 'PLANEJADO' }, aToken)).status, 201)
+      }
+      assert.equal((await issue(firstTarget)).data.primaryCode, firstTarget)
+      assert.equal((await preview('legacy-unknown-qr')).status, 403)
+      assert.equal((await preview('legacy-unknown-qr', principal)).status, 200)
+      const before = await preview(source)
+      assert.equal(before.status, 200)
+      assert.equal(before.data.revision, 0, 'QR implícito já impresso, ainda sem registro explícito')
+      assert.equal((await bind(source, firstTarget, 0)).status, 409, 'origem disponível permanece protegida')
+      for (const token of [bToken, supervisorToken, operatorToken, legacyToken]) {
+        const denied = await preview(source, token)
+        const unknown = await preview('unknown-qr-code', token)
+        assert.equal(denied.status, 403)
+        assert.deepEqual(denied, unknown, 'não expõe a existência de códigos de outra equipe')
+      }
+      assert.equal((await request(`/api/events/${source}/archive`, 'POST', { archived: true }, aToken)).status, 200)
+      assert.equal((await bind(source, 'team-b-event', 0)).status, 403)
+      assert.equal((await bind(source, firstTarget, 0, { token: operatorToken })).status, 403)
+      assert.equal((await bind(source, source, 0)).status, 400, 'destino arquivado recusado')
+      assert.equal((await bind(source, firstTarget, 0, { confirmed: false })).status, 400)
+      assert.equal((await bind(source, firstTarget, 1)).status, 409, 'revisão desatualizada recusada')
+      assert.equal((await bind(source, firstTarget, 0)).data.link.code, source)
+      assert.equal((await openPublic(source)).data.event.id, firstTarget)
+
+      assert.equal((await request(`/api/events/${firstTarget}`, 'DELETE', { confirmQrInvalidation: true }, aToken)).status, 200)
+      const store = JSON.parse(fs.readFileSync(path.join(dir, 'emergency_links.json'), 'utf8'))
+      assert.equal(store.deletedEventOwners[firstTarget], a.teamId)
+      for (const code of [source, firstTarget]) {
+        assert.equal((await openPublic(code)).status, 404)
+        assert.equal((await preview(code, bToken)).status, 403)
+        const recovered = await preview(code)
+        assert.equal(recovered.status, 200)
+        assert.equal(recovered.data.previous, null)
+        assert.equal((await bind(code, finalTarget, recovered.data.revision)).status, 200)
+        assert.equal((await openPublic(code)).data.event.id, finalTarget)
+      }
+      assert.equal((await preview('disposable-a')).status, 200, 'exclusão guardou a equipe mesmo sem emissão prévia')
     })
 
     await t.test('sync limita resposta e rejeita lote alheio inteiro antes de qualquer gravação', async () => {
