@@ -42,15 +42,22 @@ async function loadBitmap(file) {
   }
 }
 
-export async function compressPhotoFile(file) {
-  const source = await loadBitmap(file)
-  const { width, height } = fitWithin(source.width, source.height)
+export function encodePhotoFrame(source, sourceWidth, sourceHeight) {
+  const { width, height } = fitWithin(sourceWidth, sourceHeight)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   canvas.getContext('2d').drawImage(source, 0, 0, width, height)
-  source.close?.()
   return canvas.toDataURL('image/jpeg', PHOTO_QUALITY)
+}
+
+export async function compressPhotoFile(file) {
+  const source = await loadBitmap(file)
+  try {
+    return encodePhotoFrame(source, source.width, source.height)
+  } finally {
+    source.close?.()
+  }
 }
 
 export async function uploadRetiradaPhoto(eventId, athleteId, image) {

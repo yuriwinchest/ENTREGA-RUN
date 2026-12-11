@@ -4,13 +4,13 @@ import { fetchRetiradaPhoto, uploadRetiradaPhoto } from '../utils/retiradaPhotoA
 // Estado único da foto de retirada da ficha aberta: a câmera (lá embaixo, no
 // "Retirado por") salva e a miniatura (no topo, junto de "Entregue em") mostra.
 export default function useRetiradaPhoto(eventId, athleteId) {
-  const [photo, setPhoto] = useState(null)
+  const [loadedPhoto, setLoadedPhoto] = useState(null)
   const [loading, setLoading] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     if (!eventId || !athleteId) {
-      setPhoto(null)
+      setLoadedPhoto(null)
       return undefined
     }
     let alive = true
@@ -23,9 +23,9 @@ export default function useRetiradaPhoto(eventId, athleteId) {
           return
         }
         url = result?.url || null
-        setPhoto(result)
+        setLoadedPhoto({ eventId, athleteId, photo: result })
       })
-      .catch(() => { if (alive) setPhoto(null) })
+      .catch(() => { if (alive) setLoadedPhoto(null) })
       .finally(() => { if (alive) setLoading(false) })
     return () => {
       alive = false
@@ -38,7 +38,8 @@ export default function useRetiradaPhoto(eventId, athleteId) {
     setReloadKey((key) => key + 1)
   }, [eventId, athleteId])
 
-  const clear = useCallback(() => setPhoto(null), [])
+  const clear = useCallback(() => setLoadedPhoto(null), [])
 
+  const photo = loadedPhoto && loadedPhoto.eventId === eventId && loadedPhoto.athleteId === athleteId ? loadedPhoto.photo : null
   return { photo, loading, save, clear, canUse: Boolean(eventId && athleteId) }
 }

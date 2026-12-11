@@ -3128,7 +3128,7 @@ O atleta sai da lista de entrega. O cadastro fica guardado na base de clientes.`
                         <span>👤 ENTREGUE PARA / RETIRADO POR</span>
                         <small style={{ fontWeight: 400, color: '#64748b' }}>(Se terceiro estiver retirando, digite o nome aqui antes de entregar)</small>
                       </label>
-                      <RetiradaCameraButton photoState={retiradaPhoto} />
+                      <RetiradaCameraButton key={JSON.stringify([currentEvent.id, selectedAthlete?.id])} photoState={retiradaPhoto} />
                     </div>
                     <input
                       type="text"

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { compressPhotoFile } from '../utils/retiradaPhotoApi.js'
+import { compressPhotoFile, encodePhotoFrame } from '../utils/retiradaPhotoApi.js'
 import './RetiradaPhoto.css'
 
 function formatDateTime(ms) {
@@ -25,30 +25,136 @@ function useBodyLock(active) {
   }, [active])
 }
 
-// Ícone ao lado de "Entregue para / Retirado por": abre a câmera, mostra a prévia
-// e só grava quando o operador escolhe SALVAR.
+function usesNativeCamera() {
+  return navigator.userAgentData?.mobile === true ||
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
+
+function WebcamCapture({ onCapture, onChooseFile }) {
+  const videoRef = useRef(null)
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const video = videoRef.current
+    let active = true
+    let stream
+    function stopCamera() {
+      stream?.getTracks().forEach((track) => track.stop())
+      video.srcObject = null
+    }
+
+    async function startCamera() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true })
+        if (!active) {
+          stopCamera()
+          return
+        }
+        video.srcObject = stream
+        await video.play()
+        if (active) setReady(true)
+      } catch (err) {
+        stopCamera()
+        if (!active) return
+        setError(err?.name === 'NotAllowedError'
+          ? 'Permita o acesso à câmera nas configurações do navegador ou escolha uma foto.'
+          : 'Não foi possível abrir a webcam. Confira se ela está conectada ou escolha uma foto.')
+      }
+    }
+
+    startCamera()
+    return () => {
+      active = false
+      stopCamera()
+    }
+  }, [])
+
+  function takePhoto() {
+    const video = videoRef.current
+    if (!video.videoWidth || !video.videoHeight) return
+    try {
+      onCapture(encodePhotoFrame(video, video.videoWidth, video.videoHeight))
+    } catch {
+      setError('Não foi possível tirar a foto. Tente de novo ou escolha uma foto.')
+    }
+  }
+
+  return (
+    <>
+      <video ref={videoRef} aria-label="Prévia da webcam" muted playsInline hidden={!ready} />
+      {!ready && !error && <p className="retirada-preview-status" role="status">Abrindo câmera…</p>}
+      {error && <p className="retirada-preview-error" role="alert">{error}</p>}
+      <div className="retirada-preview-actions">
+        <button type="button" className="retirada-preview-redo" onClick={onChooseFile}>Escolher foto</button>
+        <button type="button" className="retirada-preview-save" onClick={takePhoto} disabled={!ready}>Tirar foto</button>
+      </div>
+    </>
+  )
+}
+
+// A foto só é enviada quando o operador escolhe Salvar na prévia.
 export function RetiradaCameraButton({ photoState }) {
   const inputRef = useRef(null)
+  const cameraButtonRef = useRef(null)
+  const dialogRef = useRef(null)
+  const fileRequest = useRef(0)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const [preview, setPreview] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  useBodyLock(Boolean(preview))
+  const dialogOpen = photoState.canUse && (cameraOpen || Boolean(preview))
+  const nativeCamera = usesNativeCamera()
+  useBodyLock(dialogOpen)
+
+  useEffect(() => {
+    if (!dialogOpen) return undefined
+    const trigger = cameraButtonRef.current
+    return () => { if (trigger?.isConnected) trigger.focus() }
+  }, [dialogOpen])
+
+  useEffect(() => {
+    if (dialogOpen) dialogRef.current?.focus()
+  }, [dialogOpen, cameraOpen])
 
   if (!photoState.canUse) return null
 
   function openCamera() {
+    fileRequest.current += 1
     setError('')
+    if (nativeCamera) inputRef.current?.click()
+    else setCameraOpen(true)
+  }
+
+  function chooseFile() {
+    setCameraOpen(false)
     inputRef.current?.click()
+  }
+
+  function closeDialog() {
+    fileRequest.current += 1
+    setError('')
+    if (cameraOpen) setCameraOpen(false)
+    else setPreview(null)
+  }
+
+  function handleCapture(image) {
+    setError('')
+    setPreview(image)
+    setCameraOpen(false)
   }
 
   async function handleFile(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
+    const request = ++fileRequest.current
     try {
-      setPreview(await compressPhotoFile(file))
+      const image = await compressPhotoFile(file)
+      if (request === fileRequest.current) handleCapture(image)
     } catch {
-      setError('Não foi possível ler a foto. Tente de novo.')
+      if (request === fileRequest.current) setError('Não foi possível ler a foto. Tente de novo.')
     }
   }
 
@@ -68,6 +174,7 @@ export function RetiradaCameraButton({ photoState }) {
   return (
     <>
       <button
+        ref={cameraButtonRef}
         type="button"
         className={`retirada-camera-btn ${photoState.photo ? 'has-photo' : ''}`}
         onClick={openCamera}
@@ -76,22 +183,41 @@ export function RetiradaCameraButton({ photoState }) {
       >
         <CameraIcon />
       </button>
-      <input ref={inputRef} type="file" accept="image/*" capture="environment" onChange={handleFile} hidden />
-      {error && !preview && <span className="retirada-camera-error" role="alert">{error}</span>}
+      <input ref={inputRef} type="file" accept="image/*" capture={nativeCamera ? 'environment' : undefined} onChange={handleFile} hidden />
+      {error && !dialogOpen && <span className="retirada-camera-error" role="alert">{error}</span>}
 
-      {preview && createPortal(
-        <div className="retirada-preview-backdrop" role="dialog" aria-modal="true" aria-labelledby="retirada-preview-title">
-          <section className="retirada-preview-card">
+      {dialogOpen && createPortal(
+        <div className="retirada-preview-backdrop">
+          <section
+            ref={dialogRef}
+            className="retirada-preview-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="retirada-preview-title"
+            tabIndex={-1}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !saving) {
+                event.stopPropagation()
+                closeDialog()
+              }
+            }}
+          >
             <h2 id="retirada-preview-title">Foto da retirada</h2>
-            <img src={preview} alt="Prévia da foto de quem retirou o kit" />
-            {error && <p className="retirada-preview-error" role="alert">{error}</p>}
-            <div className="retirada-preview-actions">
-              <button type="button" className="retirada-preview-redo" onClick={openCamera} disabled={saving}>REFAZER</button>
-              <button type="button" className="retirada-preview-save" onClick={handleSave} disabled={saving}>
-                {saving ? 'SALVANDO…' : 'SALVAR'}
-              </button>
-            </div>
-            <button type="button" className="retirada-preview-cancel" onClick={() => setPreview(null)} disabled={saving}>Cancelar</button>
+            {cameraOpen ? (
+              <WebcamCapture onCapture={handleCapture} onChooseFile={chooseFile} />
+            ) : (
+              <>
+                <img src={preview} alt="Prévia da foto de quem retirou o kit" />
+                {error && <p className="retirada-preview-error" role="alert">{error}</p>}
+                <div className="retirada-preview-actions">
+                  <button type="button" className="retirada-preview-redo" onClick={openCamera} disabled={saving}>REFAZER</button>
+                  <button type="button" className="retirada-preview-save" onClick={handleSave} disabled={saving}>
+                    {saving ? 'SALVANDO…' : 'SALVAR'}
+                  </button>
+                </div>
+              </>
+            )}
+            <button type="button" className="retirada-preview-cancel" onClick={closeDialog} disabled={saving}>Cancelar</button>
             <p className="retirada-preview-lgpd">Usada só para comprovar a retirada do kit. Apagada automaticamente 7 dias após a corrida.</p>
           </section>
         </div>,

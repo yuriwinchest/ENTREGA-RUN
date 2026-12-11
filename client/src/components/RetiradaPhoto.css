@@ -57,7 +57,9 @@
 }
 
 .retirada-preview-card h2 { margin: 0; color: #0c142c; font-size: 18px; }
-.retirada-preview-card img { width: 100%; max-height: 55dvh; object-fit: contain; border-radius: 10px; background: #0c142c; }
+.retirada-preview-card img,
+.retirada-preview-card video { width: 100%; max-height: 55dvh; object-fit: contain; border-radius: 10px; background: #0c142c; }
+.retirada-preview-status { margin: 0; color: #475569; font-size: 13px; }
 .retirada-preview-error { margin: 0; color: #b91c1c; font-size: 13px; font-weight: 700; }
 
 .retirada-preview-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
