@@ -10,18 +10,18 @@
 
 ## Última atualização
 
+- **Quando/autor/fase:** 2026-12-11 · Codex/Tony · Fase A · intervalo `2b39127..638269d`.
+- **Pedido/entrega:** administrador de equipe pode reaproveitar o endereço impresso de um evento arquivado ou excluído para outro da própria equipe. A API valida origem e destino; a exclusão guarda a equipe no registro de QR.
+- **Validação:** 196 testes passaram, build ok, lint sem erros e 4 avisos anteriores. Integração HTTP comprovou isolamento e resolução pública do endereço antigo. Chromium com sessão simulada validou o fluxo do organizador, nova conferência após conflito e restrição de papéis.
+- **Pendência:** homologação e publicação pendentes. Exclusões anteriores sem equipe registrada exigem administrador principal.
+- **Próximo:** validar com conta de administrador de equipe e publicar pelo CI/CD quando autorizado.
+
+## Penúltima atualização
+
 - **Quando/autor/fase:** 2026-12-11 04:49 BRT · Codex/Tony · Fase A publicada com autorização do Yuri · intervalo `c3fc4db..975806c`.
 - **Entrega:** webcam da foto de retirada publicada via GitHub Actions. Release `975806c9760b`, execução `48739369423`.
 - **Validação:** validate, preflight e deploy concluídos. Snapshot conferido por hash; integridade preservada em 9 eventos, 21.263 atletas e 4.722 entregas. Os dois domínios públicos retornaram HTTP 200 no healthcheck e serviram `index-67ZBoW01.js`, idêntico ao build local por SHA-256.
 - **Pendência:** Yuri homologar o clique em Retirado por, a captura e o salvamento com webcam física e conferir a captura no celular.
-
-## Penúltima atualização
-
-- **Quando/autor/fase:** 2026-12-11 · Codex/Tony · Fase A · intervalo `c3fc4db..ab2b325`.
-- **Pedido/entrega:** ícone de Retirado por abre webcam no computador e mantém captura nativa móvel; arquivo é ação explícita e upload exige Salvar. Alterações no diálogo, no vínculo evento/atleta e no encoder da foto.
-- **Validação:** 194 testes passaram, lint sem erros e com 4 avisos anteriores, build ok. Chromium com webcam simulada: captura, refazer, salvar, Escape, acesso negado, seletor móvel emulado e descarte após cancelamento/troca de ficha.
-- **Riscos/pendências:** homologação com webcam e celular físicos pendente. A validação desta entrada foi feita antes da publicação.
-- **Próximo:** homologar o ícone junto a Retirado por em computador com webcam e conferir o fluxo nativo em celular.
 
 ## Estado atual (verificado em 2026-09-28)
 
@@ -43,5 +43,5 @@
 
 ## Últimas entregas (mais recente primeiro; arquivo em `docs/handoff/`)
 
+- 2026-12-11 · Codex/Tony · Reaproveitamento de QR pela própria equipe implementado; marco 638269d.
 - 2026-12-11 · Codex/Tony · Webcam na foto da retirada publicada; release 975806c, run 48739369423.
-- 2026-11-04 · Codex/Tony · Opções dentro da lista e no Appwrite publicadas; release c1e29a2, run 41948089271.
