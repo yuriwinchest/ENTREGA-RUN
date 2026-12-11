@@ -10,23 +10,20 @@
 
 ## Última atualização
 
+- **Quando/autor/fase:** 2026-12-11 · Codex/Tony · Fase A · intervalo `c3fc4db..ab2b325`.
+- **Pedido/entrega:** ícone de Retirado por abre webcam no computador e mantém captura nativa móvel; arquivo é ação explícita e upload exige Salvar. Alterações no diálogo, no vínculo evento/atleta e no encoder da foto.
+- **Validação:** 194 testes passaram, lint sem erros e com 4 avisos anteriores, build ok. Chromium com webcam simulada: captura, refazer, salvar, Escape, acesso negado, seletor móvel emulado e descarte após cancelamento/troca de ficha.
+- **Riscos/pendências:** homologação com webcam e celular físicos pendente. Produção segue na versão anterior.
+- **Próximo:** homologar o ícone junto a Retirado por em computador com webcam e conferir o fluxo nativo em celular.
+
+## Penúltima atualização
+
 - **Quando/autor/fase:** 2026-11-04 22:24 BRT · Codex/Tony e subagentes Codex · Fase A entregue para homologação; intervalo `5ef586d..HEAD`, produto `c1e29a2` publicado com autorização do Yuri.
 - **Pedido/arquivos:** adicionar opções dentro das listas, salvar no banco e publicar; frontend/backend, catálogo Appwrite privado, extras do atleta, provisionador e deploy. Relatório: `docs/opcoes-cadastro-global-2026-11-04.md`.
 - **Validação:** client 90/90, server 102/102, lint 0 erros/4 avisos anteriores e build ok; UI desktop/mobile375. CI/run `41948089271` validate/preflight/deploy sucesso; snapshot/hash e schema --check antes do switch.
 - **Produção:** release `c1e29a2e4270` saudável; 3 eventos, 17.666 atletas e 2.113 entregas preservados; health HTTP200 nos dois domínios, banco habilitado, sem erro de disco; catálogo sem login401; bundle novo confirmado.
 - **Riscos/continuidade:** Safari/iPhone físico e homologação do PO pendentes; AI Memory indisponível nas ferramentas, sincronização pendente localmente. Rollback conserva volume e schema aditivo, sem restore automático.
 - **Próximo:** Yuri abrir lista no novo atleta/edição → último item Adicionar opção → salvar → reabrir e conferir em outro evento da organização.
-
-## Penúltima atualização
-
-
-- **Quando/autor/fase:** 2026-11-04 · Codex/Tony com subagentes Codex · Fase A; intervalo `a951d09..c1e29a2` deste marco; publicação autorizada pelo Yuri.
-- **Pedido/arquivos:** ação dentro da lista, banco obrigatório e publicar; CreatableSelect/hook, store/rotas/conector Appwrite/testes, provisionador aditivo, Docker/CI/deploy e docs/opcoes-cadastro-global-2026-11-04.md.
-- **Validação:** client 90/90, server 102/102; lint 0 erros/4 avisos anteriores, build e Bash sintaxe ok; UI desktop/mobile375, Enter/Escape/Cancelar e seleção anterior confirmados; DB fake com falha/retry/reidratação e extras sem saúde.
-- **Riscos/pendências:** publicação ainda não executada neste commit; schema será preparado antes do switch com snapshot e --check. Safari/iPhone físico e homologação do PO pendentes.
-- **Continuidade:** AI Memory indisponível nas ferramentas; sincronização pendente local. Catálogo Appwrite confirmado antes de sucesso; cache JSON recuperável; rollback conserva dados e schema aditivo.
-- **Próximo:** publicar candidato pelo CI autorizado, acompanhar saúde/integridade e registrar SHA/run reais.
-
 
 ## Estado atual (verificado em 2026-09-28)
 
@@ -46,7 +43,7 @@
 - Emergência médica: definir retenção (LGPD) de dados de saúde e ocorrências; rotação de backups agora também protege dado de saúde.
 - Homologação no iPhone real: câmera/foto da retirada, zoom afastado em Eventos/Usuários, teclado com a barra inferior.
 
-## Últimas entregas (mais recente primeiro; anteriores em `docs/handoff/2026-10.md`)
+## Últimas entregas (mais recente primeiro; arquivo em `docs/handoff/`)
 
+- 2026-12-11 · Codex/Tony · Webcam na foto da retirada validada em navegador local; marco ab2b325.
 - 2026-11-04 · Codex/Tony · Opções dentro da lista e no Appwrite publicadas; release c1e29a2, run 41948089271.
-- 2026-11-03 · Claude Code · Novo atleta sem número obrigatório; excluir atleta na aba Atletas.
