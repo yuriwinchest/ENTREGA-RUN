@@ -10,18 +10,18 @@
 
 ## Última atualização
 
+- **Quando/autor/fase:** 2026-12-23 · Codex/Tony · Fase A · intervalo `2b39127..a812b76`.
+- **Pedido/entrega:** corrigir importação de XLSX e ampliar formatos. Leitor SheetJS CE fixado e compartilhado pelos dois modais, estados de leitura/erro/repetição, CSV/TSV com aspas e confirmação da associação após resposta do servidor.
+- **Validação:** 216 testes passaram (22 regressões do leitor); build ok; lint sem erros e 4 avisos anteriores. Chromium isolado abriu o XLSX real com 1.000 registros em ambos os modais, recuperação após erro e confirmação com dados sintéticos.
+- **Riscos/pendências:** falha original não reproduzida no navegador local; dados reais ficaram no aparelho. Homologação no computador do cliente e autorização de publicação pendentes.
+- **Próximo:** publicar candidato via CI autorizado e conferir o XLSX no dispositivo do cliente.
+
+## Penúltima atualização
+
 - **Quando/autor/fase:** 2026-12-11 04:49 BRT · Codex/Tony · Fase A publicada com autorização do Yuri · intervalo `c3fc4db..975806c`.
 - **Entrega:** webcam da foto de retirada publicada via GitHub Actions. Release `975806c9760b`, execução `48739369423`.
 - **Validação:** validate, preflight e deploy concluídos. Snapshot conferido por hash; integridade preservada em 9 eventos, 21.263 atletas e 4.722 entregas. Os dois domínios públicos retornaram HTTP 200 no healthcheck e serviram `index-67ZBoW01.js`, idêntico ao build local por SHA-256.
 - **Pendência:** Yuri homologar o clique em Retirado por, a captura e o salvamento com webcam física e conferir a captura no celular.
-
-## Penúltima atualização
-
-- **Quando/autor/fase:** 2026-12-11 · Codex/Tony · Fase A · intervalo `c3fc4db..ab2b325`.
-- **Pedido/entrega:** ícone de Retirado por abre webcam no computador e mantém captura nativa móvel; arquivo é ação explícita e upload exige Salvar. Alterações no diálogo, no vínculo evento/atleta e no encoder da foto.
-- **Validação:** 194 testes passaram, lint sem erros e com 4 avisos anteriores, build ok. Chromium com webcam simulada: captura, refazer, salvar, Escape, acesso negado, seletor móvel emulado e descarte após cancelamento/troca de ficha.
-- **Riscos/pendências:** homologação com webcam e celular físicos pendente. A validação desta entrada foi feita antes da publicação.
-- **Próximo:** homologar o ícone junto a Retirado por em computador com webcam e conferir o fluxo nativo em celular.
 
 ## Estado atual (verificado em 2026-09-28)
 
@@ -43,5 +43,5 @@
 
 ## Últimas entregas (mais recente primeiro; arquivo em `docs/handoff/`)
 
+- 2026-12-23 · Codex/Tony · Importação multiformato e estados de leitura corrigidos; marco a812b76.
 - 2026-12-11 · Codex/Tony · Webcam na foto da retirada publicada; release 975806c, run 48739369423.
-- 2026-11-04 · Codex/Tony · Opções dentro da lista e no Appwrite publicadas; release c1e29a2, run 41948089271.
