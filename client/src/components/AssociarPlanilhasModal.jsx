@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import readXlsxFile from 'read-excel-file/browser'
+import { readSpreadsheet, SPREADSHEET_ACCEPT, SPREADSHEET_FORMATS } from '../utils/spreadsheetImport.js'
 import CustomSelect from './CustomSelect.jsx'
 import {
   buildImportColumnSchema,
@@ -72,60 +72,6 @@ function CheckCircleLargeIcon() {
   )
 }
 
-// Helpers de formatação e parsing
-function formatCellValue(cell) {
-  if (cell === null || cell === undefined) return ''
-  if (cell instanceof Date && !isNaN(cell.getTime())) {
-    const d = String(cell.getUTCDate()).padStart(2, '0')
-    const m = String(cell.getUTCMonth() + 1).padStart(2, '0')
-    const y = cell.getUTCFullYear()
-    return `${d}/${m}/${y}`
-  }
-  return String(cell).trim()
-}
-
-function parseCsvContent(content) {
-  const lines = content.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-  if (lines.length === 0) return { headers: [], rows: [] }
-
-  const firstLine = lines[0]
-  const delimiter = firstLine.includes(';') ? ';' : ','
-
-  const headers = firstLine.split(delimiter).map((h) => h.replace(/^["']|["']$/g, '').trim())
-  const rows = lines.slice(1).map((line) => {
-    return line.split(delimiter).map((cell) => cell.replace(/^["']|["']$/g, '').trim())
-  })
-
-  return { headers, rows }
-}
-
-async function extractSpreadsheetData(file) {
-  if (!file) return { headers: [], rows: [] }
-
-  if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
-    let rawRows = await readXlsxFile(file)
-    if (Array.isArray(rawRows) && rawRows.length > 0 && !Array.isArray(rawRows[0]) && Array.isArray(rawRows[0]?.data)) {
-      const sheetWithData = rawRows.find((s) => Array.isArray(s?.data) && s.data.length > 0)
-      rawRows = sheetWithData ? sheetWithData.data : (rawRows[0]?.data || [])
-    }
-    const validRows = (rawRows || []).filter((r) => Array.isArray(r) && r.some((c) => c !== null && c !== undefined && String(c).trim() !== ''))
-    if (validRows.length === 0) return { headers: [], rows: [] }
-
-    const headers = validRows[0].map((cell) => formatCellValue(cell))
-    const rows = validRows.slice(1).map((r) => r.map((c) => formatCellValue(c)))
-    return { headers, rows }
-  } else {
-    return new Promise((resolve) => {
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        const content = String(e.target?.result || '')
-        resolve(parseCsvContent(content))
-      }
-      reader.readAsText(file)
-    })
-  }
-}
-
 export default function AssociarPlanilhasModal({
   isOpen,
   onClose,
@@ -134,9 +80,13 @@ export default function AssociarPlanilhasModal({
 }) {
   // Passos: 1 (Uploads & Config), 2 (Pré-visualização), 3 (Concluído)
   const [step, setStep] = useState(1)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   // Planilha 1: Atletas
   const [atletasFile, setAtletasFile] = useState(null)
+  const [atletasRead, setAtletasRead] = useState({})
+  const atletasRequest = useRef(0)
   const [atletasHeaders, setAtletasHeaders] = useState([])
   const [atletasRows, setAtletasRows] = useState([])
   const [atletasMapping, setAtletasMapping] = useState({
@@ -154,6 +104,8 @@ export default function AssociarPlanilhasModal({
 
   // Planilha 2: Chips
   const [chipsFile, setChipsFile] = useState(null)
+  const [chipsRead, setChipsRead] = useState({})
+  const chipsRequest = useRef(0)
   const [chipsHeaders, setChipsHeaders] = useState([])
   const [chipsRows, setChipsRows] = useState([])
   const [chipColIdx, setChipColIdx] = useState(0)
@@ -235,43 +187,45 @@ export default function AssociarPlanilhasModal({
     return chipIdx >= 0 ? chipIdx : 0
   }
 
-  // Handle upload Planilha 1 (Atletas)
   async function handleSelectAtletasFile(file) {
     if (!file) return
+    const request = ++atletasRequest.current
+    setAtletasFile(null)
+    setAtletasHeaders([])
+    setAtletasRows([])
+    setAtletasRead({ loading: true, name: file.name })
     try {
-      const data = await extractSpreadsheetData(file)
-      if (data.headers.length === 0 || data.rows.length === 0) {
-        alert('A planilha de atletas selecionada está vazia ou sem dados válidos.')
-        return
-      }
+      const data = await readSpreadsheet(file)
+      if (request !== atletasRequest.current) return
       setAtletasFile(file)
       setAtletasHeaders(data.headers)
       setAtletasRows(data.rows)
       setAtletasMapping(guessAtletasMapping(data.headers))
-    } catch (err) {
-      console.error('Erro ao ler planilha de atletas:', err)
-      alert('Erro ao carregar planilha de atletas: ' + (err.message || 'formato inválido'))
+      setAtletasRead({ sheetName: data.sheetName })
+    } catch (error) {
+      if (request === atletasRequest.current) setAtletasRead({ error: error.message, name: file.name })
     }
   }
 
-  // Handle upload Planilha 2 (Chips)
   async function handleSelectChipsFile(file) {
     if (!file) return
+    const request = ++chipsRequest.current
+    setChipsFile(null)
+    setChipsHeaders([])
+    setChipsRows([])
+    setChipsRead({ loading: true, name: file.name })
     try {
-      const data = await extractSpreadsheetData(file)
-      if (data.headers.length === 0 || data.rows.length === 0) {
-        alert('A planilha de chips selecionada está vazia ou sem dados válidos.')
-        return
-      }
+      const data = await readSpreadsheet(file)
+      if (request !== chipsRequest.current) return
       setChipsFile(file)
       setChipsHeaders(data.headers)
       setChipsRows(data.rows)
       setChipColIdx(guessKitColumn(data.headers, 'chip'))
       setQrColIdx(guessKitColumn(data.headers, 'qr'))
       setNumeroColIdx(guessKitColumn(data.headers, 'numero'))
-    } catch (err) {
-      console.error('Erro ao ler planilha de chips:', err)
-      alert('Erro ao carregar planilha de chips: ' + (err.message || 'formato inválido'))
+      setChipsRead({ sheetName: data.sheetName })
+    } catch (error) {
+      if (request === chipsRequest.current) setChipsRead({ error: error.message, name: file.name })
     }
   }
 
@@ -403,60 +357,69 @@ export default function AssociarPlanilhasModal({
   }
 
   // Concluir e persistir
-  function handleConfirmImport() {
-    if (associatedList.length === 0) return
+  async function handleConfirmImport() {
+    if (saving || associatedList.length === 0) return
+    setSaving(true)
+    setSaveError('')
+    try {
 
-    // Limpar propriedades temporárias
-    const cleanList = associatedList.map(({ _hasCollision, ...rest }) => rest)
+      // Limpar propriedades temporárias
+      const cleanList = associatedList.map(({ _hasCollision, ...rest }) => rest)
 
-    if (onImportSuccess) {
-      const mappingByColumn = {}
-      const standardMappings = {
-        nome: 'nome',
-        doc: 'doc',
-        modalidade: 'modalidade',
-        categoria: 'categoria',
-        sexo: 'sexo',
-        camiseta: 'camiseta',
-        equipe: 'equipe',
-        numero: 'numero',
-        nascimento: 'nascimento',
-        cidade: 'cidade',
+      if (onImportSuccess) {
+        const mappingByColumn = {}
+        const standardMappings = {
+          nome: 'nome',
+          doc: 'doc',
+          modalidade: 'modalidade',
+          categoria: 'categoria',
+          sexo: 'sexo',
+          camiseta: 'camiseta',
+          equipe: 'equipe',
+          numero: 'numero',
+          nascimento: 'nascimento',
+          cidade: 'cidade',
+        }
+        Object.entries(standardMappings).forEach(([mappingKey, fieldKey]) => {
+          const columnIndex = atletasMapping[mappingKey]
+          if (columnIndex !== '') mappingByColumn[Number(columnIndex)] = fieldKey
+        })
+        atletasHeaders.forEach((header, columnIndex) => {
+          if (mappingByColumn[columnIndex] || !header || isReservedAthleteCustomField(header)) return
+          mappingByColumn[columnIndex] = `custom:${String(header).trim()}`
+        })
+
+        const mappedCount = Object.keys(mappingByColumn).length
+        const hasSpecificFields = atletasHeaders.length > mappedCount
+
+        const saved = await onImportSuccess(cleanList, {
+          columns: buildImportColumnSchema(atletasHeaders, mappingByColumn),
+          kits: kitRows,
+          originalSheet: {
+            fileName: atletasFile?.name || 'planilha_atletas.xlsx',
+            headers: atletasHeaders,
+            rows: atletasRows,
+            totalRows: atletasRows.length,
+            importedAt: new Date().toISOString(),
+            hasSpecificFields: Boolean(hasSpecificFields),
+          },
+        })
+        if (!saved) throw new Error('Não foi possível salvar a planilha. Tente novamente.')
       }
-      Object.entries(standardMappings).forEach(([mappingKey, fieldKey]) => {
-        const columnIndex = atletasMapping[mappingKey]
-        if (columnIndex !== '') mappingByColumn[Number(columnIndex)] = fieldKey
-      })
-      atletasHeaders.forEach((header, columnIndex) => {
-        if (mappingByColumn[columnIndex] || !header || isReservedAthleteCustomField(header)) return
-        mappingByColumn[columnIndex] = `custom:${String(header).trim()}`
-      })
 
-      const mappedCount = Object.keys(mappingByColumn).length
-      const hasSpecificFields = atletasHeaders.length > mappedCount
-
-      onImportSuccess(cleanList, {
-        columns: buildImportColumnSchema(atletasHeaders, mappingByColumn),
-        kits: kitRows,
-        originalSheet: {
-          fileName: atletasFile?.name || 'planilha_atletas.xlsx',
-          headers: atletasHeaders,
-          rows: atletasRows,
-          totalRows: atletasRows.length,
-          importedAt: new Date().toISOString(),
-          hasSpecificFields: Boolean(hasSpecificFields),
-        },
-      })
+      setStep(3)
+    } catch (error) {
+      setSaveError(error.message || 'Não foi possível salvar a planilha.')
+    } finally {
+      setSaving(false)
     }
-
-    setStep(3)
   }
 
   const countAtletas = atletasRows.length
   const countChips = chipsRows.length
 
   return (
-    <div className="associar-modal-backdrop" onClick={onClose}>
+    <div className="associar-modal-backdrop" onClick={saving ? undefined : onClose}>
       <div className="associar-modal-card" onClick={(e) => e.stopPropagation()}>
         {/* HEADER */}
         <div className="associar-modal-header">
@@ -471,7 +434,7 @@ export default function AssociarPlanilhasModal({
               </p>
             </div>
           </div>
-          <button type="button" className="associar-close-btn" onClick={onClose} title="Fechar modal">
+          <button type="button" className="associar-close-btn" onClick={onClose} disabled={saving} title="Fechar modal">
             <CloseIcon />
           </button>
         </div>
@@ -539,22 +502,26 @@ export default function AssociarPlanilhasModal({
                       <input
                         type="file"
                         ref={atletasInputRef}
-                        accept=".xlsx,.xls,.csv"
+                        accept={SPREADSHEET_ACCEPT}
                         style={{ display: 'none' }}
                         onChange={(e) => {
-                          if (e.target.files?.[0]) handleSelectAtletasFile(e.target.files[0])
+                          const file = e.currentTarget.files?.[0]
+                          e.currentTarget.value = ''
+                          if (file) handleSelectAtletasFile(file)
                         }}
                       />
                       <div className="dropzone-icon">
                         <UploadTrayIcon />
                       </div>
-                      <div className="dropzone-text-primary">SELECIONAR ARQUIVO DE ATLETAS</div>
-                      <div className="dropzone-text-sub">Arraste ou clique para enviar (.xlsx, .xls, .csv)</div>
+                      <div className="dropzone-text-primary">{atletasRead.loading ? 'LENDO PLANILHA…' : 'SELECIONAR ARQUIVO DE ATLETAS'}</div>
+                      {atletasRead.loading && <p role="status">{atletasRead.name}</p>}
+                      {atletasRead.error && <p className="spreadsheet-read-error" role="alert">{atletasRead.name}: {atletasRead.error}</p>}
+                      <div className="dropzone-text-sub">Arraste ou clique para enviar ({SPREADSHEET_FORMATS})</div>
                     </div>
                   ) : (
                     <div className="file-loaded-box">
                       <div className="file-loaded-info">
-                        <span className="file-name">{atletasFile.name}</span>
+                        <span className="file-name">{atletasFile.name}{atletasRead.sheetName && ` · Aba: ${atletasRead.sheetName}`}</span>
                         <span className="badge-count green">✓ {atletasRows.length} atletas detectados</span>
                       </div>
                       <button
@@ -562,6 +529,7 @@ export default function AssociarPlanilhasModal({
                         className="btn-change-file"
                         onClick={() => {
                           setAtletasFile(null)
+                          setAtletasRead({})
                           setAtletasHeaders([])
                           setAtletasRows([])
                         }}
@@ -768,22 +736,27 @@ export default function AssociarPlanilhasModal({
                       <input
                         type="file"
                         ref={chipsInputRef}
-                        accept=".xlsx,.xls,.csv"
+                        accept={SPREADSHEET_ACCEPT}
                         style={{ display: 'none' }}
                         onChange={(e) => {
-                          if (e.target.files?.[0]) handleSelectChipsFile(e.target.files[0])
+                          const file = e.currentTarget.files?.[0]
+                          e.currentTarget.value = ''
+                          if (file) handleSelectChipsFile(file)
                         }}
                       />
                       <div className="dropzone-icon">
                         <UploadTrayIcon />
                       </div>
-                      <div className="dropzone-text-primary">SELECIONAR ARQUIVO DE KITS</div>
-                      <div className="dropzone-text-sub">Arraste ou clique para enviar (.xlsx, .xls, .csv)</div>
+                      <div className="dropzone-text-primary">{chipsRead.loading ? 'LENDO PLANILHA…' : 'SELECIONAR ARQUIVO DE KITS'}</div>
+                      {chipsRead.loading && <p role="status">{chipsRead.name}</p>}
+                      {chipsRead.error && <p className="spreadsheet-read-error" role="alert">{chipsRead.name}: {chipsRead.error}</p>}
+                      {chipsRead.error && <button type="button" className="btn-change-file" onClick={(event) => { event.stopPropagation(); setChipsRead({}) }}>Continuar sem arquivo de kits</button>}
+                      <div className="dropzone-text-sub">Arraste ou clique para enviar ({SPREADSHEET_FORMATS})</div>
                     </div>
                   ) : (
                     <div className="file-loaded-box">
                       <div className="file-loaded-info">
-                        <span className="file-name">{chipsFile.name}</span>
+                        <span className="file-name">{chipsFile.name}{chipsRead.sheetName && ` · Aba: ${chipsRead.sheetName}`}</span>
                         <span className="badge-count indigo">✓ {chipsRows.length} kits detectados</span>
                       </div>
                       <button
@@ -791,6 +764,7 @@ export default function AssociarPlanilhasModal({
                         className="btn-change-file"
                         onClick={() => {
                           setChipsFile(null)
+                          setChipsRead({})
                           setChipsHeaders([])
                           setChipsRows([])
                         }}
@@ -853,7 +827,7 @@ export default function AssociarPlanilhasModal({
                 <button
                   type="button"
                   className="btn-associar-primary"
-                  disabled={!atletasFile || atletasMapping.nome === ''}
+                  disabled={!atletasFile || atletasMapping.nome === '' || atletasRead.loading || chipsRead.loading || Boolean(chipsRead.error)}
                   onClick={handleGenerateAssociation}
                 >
                   <span>AVANÇAR PARA PRÉ-VISUALIZAÇÃO</span>
@@ -956,18 +930,20 @@ export default function AssociarPlanilhasModal({
                 </p>
               )}
 
+              {saveError && <p className="spreadsheet-read-error" role="alert">{saveError}</p>}
               {/* AÇÕES DA PRÉVIA */}
               <div className="associar-modal-actions" style={{ marginTop: '16px' }}>
-                <button type="button" className="btn-associar-cancel" onClick={() => setStep(1)}>
+                <button type="button" className="btn-associar-cancel" onClick={() => setStep(1)} disabled={saving}>
                   ← VOLTAR E AJUSTAR
                 </button>
                 <button
                   type="button"
                   className="btn-associar-primary confirm-btn"
                   onClick={handleConfirmImport}
+                  disabled={saving}
                 >
                   <CheckCircleLargeIcon />
-                  <span>CONFIRMAR E IMPORTAR {associatedList.length} ATLETAS</span>
+                  <span>{saving ? 'SALVANDO PLANILHA…' : `CONFIRMAR E IMPORTAR ${associatedList.length} ATLETAS`}</span>
                 </button>
               </div>
             </div>

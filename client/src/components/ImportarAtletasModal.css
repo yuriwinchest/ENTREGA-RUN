@@ -999,3 +999,15 @@
 .import-mode-options label:has(input:disabled) { opacity: .65; cursor: not-allowed; }
 .import-replace-confirm { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.5; margin-top: 14px; font-weight: 600; }
 @media (max-width: 600px) { .import-mode-options { grid-template-columns: 1fr; } }
+.spreadsheet-read-error {
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.spreadsheet-file-info {
+  color: #475569;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

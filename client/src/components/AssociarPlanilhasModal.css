@@ -1063,3 +1063,9 @@
   max-width: 280px;
   width: 100%;
 }
+.spreadsheet-read-error {
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

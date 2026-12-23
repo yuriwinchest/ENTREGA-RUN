@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import readXlsxFile from 'read-excel-file/browser'
+import { parseCsvContent, readSpreadsheet, serializeTable, SPREADSHEET_ACCEPT, SPREADSHEET_FORMATS } from '../utils/spreadsheetImport.js'
 import CustomSelect from './CustomSelect.jsx'
 import {
   buildImportColumnSchema,
@@ -118,6 +118,10 @@ export default function ImportarAtletasModal({
   // O polling pode atualizar a lista; a confirmação continua ligada à geração aberta.
   const [importRevision, setImportRevision] = useState(listRevision)
   const [fileName, setFileName] = useState('')
+  const [fileSheet, setFileSheet] = useState('')
+  const [reading, setReading] = useState(false)
+  const [readError, setReadError] = useState('')
+  const fileRequest = useRef(0)
   const [isDragging, setIsDragging] = useState(false)
   const fileInputRef = useRef(null)
 
@@ -167,34 +171,6 @@ export default function ImportarAtletasModal({
     if (field === 'saude' && checked && (!columnMapping[idx] || columnMapping[idx] === 'ignore')) {
       setColumnMapping((prev) => ({ ...prev, [idx]: `custom:${String(parsedHeaders[idx] || '').trim()}` }))
     }
-  }
-
-  // Auto detect delimitador (ponto e vírgula ou vírgula)
-  function parseCsvContent(content) {
-    const lines = content.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-    if (lines.length === 0) return { headers: [], rows: [] }
-
-    const firstLine = lines[0]
-    const delimiter = firstLine.includes(';') ? ';' : ','
-
-    const headers = firstLine.split(delimiter).map((h) => h.replace(/^["']|["']$/g, '').trim())
-    const rows = lines.slice(1).map((line) => {
-      return line.split(delimiter).map((cell) => cell.replace(/^["']|["']$/g, '').trim())
-    })
-
-    return { headers, rows }
-  }
-
-  // Formata célula com suporte a Date, boolean e números
-  function formatCellValue(cell) {
-    if (cell === null || cell === undefined) return ''
-    if (cell instanceof Date && !isNaN(cell.getTime())) {
-      const d = String(cell.getUTCDate()).padStart(2, '0')
-      const m = String(cell.getUTCMonth() + 1).padStart(2, '0')
-      const y = cell.getUTCFullYear()
-      return `${d}/${m}/${y}`
-    }
-    return String(cell).trim()
   }
 
   // Extrair automaticamente colunas da planilha que não são campos padrão
@@ -312,90 +288,55 @@ export default function ImportarAtletasModal({
     URL.revokeObjectURL(url)
   }
 
-  // Leitura de Arquivo (.csv ou .xlsx)
+  function applyTable(headers, rows) {
+    setParsedHeaders(headers)
+    setParsedRows(rows)
+    const detected = extractDetectedCustomFields(headers)
+    setCustomFields((prev) => Array.from(new Set([...prev, ...detected])))
+    setColumnMapping(guessWithHealth(headers, detected))
+  }
+
   async function handleFileSelected(file) {
     if (!file) return
+    const request = ++fileRequest.current
+    setReading(true)
+    setReadError('')
     setFileName(file.name || '')
-
-    if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
-      try {
-        let rawRows = await readXlsxFile(file)
-
-        // Se readXlsxFile retornar array de abas [{ sheet: '...', data: [...] }]
-        if (Array.isArray(rawRows) && rawRows.length > 0 && !Array.isArray(rawRows[0]) && Array.isArray(rawRows[0]?.data)) {
-          const sheetWithData = rawRows.find((s) => Array.isArray(s?.data) && s.data.length > 0)
-          rawRows = sheetWithData ? sheetWithData.data : (rawRows[0]?.data || [])
-        }
-
-        if (Array.isArray(rawRows) && rawRows.length > 0) {
-          // Filtra linhas vazias
-          const validRows = rawRows.filter((r) => Array.isArray(r) && r.some((c) => c !== null && c !== undefined && String(c).trim() !== ''))
-
-          if (validRows.length > 0) {
-            const headers = validRows[0].map((cell) => formatCellValue(cell))
-            const dataRows = validRows.slice(1).map((r) => r.map((c) => formatCellValue(c)))
-
-            // Converte para texto amigável para exibição
-            const textPreview = [headers.join(';'), ...dataRows.map((r) => r.join(';'))].join('\n')
-            setRawText(textPreview)
-            setParsedHeaders(headers)
-            setParsedRows(dataRows)
-            const detected = extractDetectedCustomFields(headers)
-            setCustomFields((prev) => Array.from(new Set([...prev, ...detected])))
-            setColumnMapping(guessWithHealth(headers, detected))
-            setStep(2)
-          } else {
-            alert('A planilha selecionada está vazia.')
-          }
-        } else {
-          alert('Não foi possível extrair dados da planilha Excel.')
-        }
-      } catch (err) {
-        console.error('Erro ao ler Excel:', err)
-        alert('Erro ao ler arquivo Excel: ' + (err.message || 'formato inválido'))
-      }
-    } else {
-      // CSV ou texto
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        const content = String(e.target?.result || '')
-        setRawText(content)
-        const { headers, rows } = parseCsvContent(content)
-        setParsedHeaders(headers)
-        setParsedRows(rows)
-        const detected = extractDetectedCustomFields(headers)
-        setCustomFields((prev) => Array.from(new Set([...prev, ...detected])))
-        setColumnMapping(guessWithHealth(headers, detected))
-        if (rows.length > 0) {
-          setStep(2)
-        }
-      }
-      reader.readAsText(file)
+    setFileSheet('')
+    setRawText('')
+    applyTable([], [])
+    try {
+      const table = await readSpreadsheet(file)
+      if (request !== fileRequest.current) return
+      setRawText(serializeTable(table.headers, table.rows))
+      setFileSheet(table.sheetName || '')
+      applyTable(table.headers, table.rows)
+      setStep(2)
+    } catch (error) {
+      if (request === fileRequest.current) setReadError(error.message)
+    } finally {
+      if (request === fileRequest.current) setReading(false)
     }
   }
 
-  // Avançar para Etapa 2 (Escolher Colunas)
+  function handlePastedText(content) {
+    fileRequest.current++
+    setFileName('')
+    setFileSheet('')
+    setReading(false)
+    setRawText(content)
+    setReadError('')
+    try {
+      const { headers, rows } = parseCsvContent(content)
+      applyTable(headers, rows)
+    } catch (error) {
+      applyTable([], [])
+      setReadError(error.message)
+    }
+  }
+
   function handleGoToStep2() {
-    let headers = parsedHeaders
-    let rows = parsedRows
-
-    if (headers.length === 0 && rawText.trim()) {
-      const parsed = parseCsvContent(rawText)
-      headers = parsed.headers
-      rows = parsed.rows
-      setParsedHeaders(headers)
-      setParsedRows(rows)
-      const detected = extractDetectedCustomFields(headers)
-      setCustomFields((prev) => Array.from(new Set([...prev, ...detected])))
-      setColumnMapping(guessWithHealth(headers, detected))
-    }
-
-    if (headers.length === 0) {
-      alert('Por favor, selecione um arquivo ou cole o conteúdo da planilha.')
-      return
-    }
-
-    setStep(2)
+    if (!reading && !readError && parsedHeaders.length && parsedRows.length) setStep(2)
   }
 
   // Executar Importação na Etapa 3 e gravar imediatamente no servidor
@@ -571,6 +512,8 @@ export default function ImportarAtletasModal({
   function handleReset() {
     setStep(1)
     setFileName('')
+    setFileSheet('')
+    setReadError('')
     setRawText('')
     setParsedHeaders([])
     setParsedRows([])
@@ -617,7 +560,7 @@ export default function ImportarAtletasModal({
               </div>
               <div className="alert-content">
                 <strong className="alert-title">
-                  Formato aceito: CSV ou XLSX com cabeçalho.
+                  Formatos aceitos: {SPREADSHEET_FORMATS} com cabeçalho.
                 </strong>
                 <p className="alert-desc">
                   No próximo passo você escolhe, coluna por coluna, o que é NÚMERO, CHIP, NOME ATLETA, DATA DE NASCIMENTO, SEXO, DOCUMENTO, CIDADE, MODALIDADE, CATEGORIA, EQUIPE, CAMISA, MORADOR/VISITANTE, CONTATO, NACIONALIDADE e KIT.
@@ -650,33 +593,30 @@ export default function ImportarAtletasModal({
               }}
             >
               <UploadTrayIcon />
-              <span className="dropzone-title">SELECIONAR ARQUIVO CSV OU XLSX</span>
+              <span className="dropzone-title">{reading ? 'LENDO PLANILHA…' : 'SELECIONAR ARQUIVO DE PLANILHA'}</span>
               <span className="dropzone-subtitle">ou cole o conteúdo abaixo</span>
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv, .xlsx, .xls, text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                accept={SPREADSHEET_ACCEPT}
                 style={{ display: 'none' }}
                 onChange={(e) => {
-                  const file = e.target.files?.[0]
+                  const file = e.currentTarget.files?.[0]
+                  e.currentTarget.value = ''
                   if (file) handleFileSelected(file)
                 }}
               />
             </div>
 
+            {reading && <p role="status">Lendo {fileName}…</p>}
+            {readError && <p className="spreadsheet-read-error" role="alert">{fileName && `${fileName}: `}{readError}</p>}
             {/* Textarea para Colar ou Prévia do Conteúdo */}
             <div className="importar-textarea-wrap">
               <textarea
                 className="importar-raw-textarea"
                 placeholder="Exemplo: NÚMERO;NOME;CPF;MODALIDADE&#10;101;JOÃO SILVA;123.456.789-00;5 KM"
                 value={rawText}
-                onChange={(e) => {
-                  setRawText(e.target.value)
-                  const parsed = parseCsvContent(e.target.value)
-                  setParsedHeaders(parsed.headers)
-                  setParsedRows(parsed.rows)
-                  setColumnMapping(guessWithHealth(parsed.headers))
-                }}
+                onChange={(e) => handlePastedText(e.target.value)}
               />
             </div>
 
@@ -693,7 +633,7 @@ export default function ImportarAtletasModal({
                 type="button"
                 className="btn-importar-primary"
                 onClick={handleGoToStep2}
-                disabled={!rawText.trim()}
+                disabled={reading || Boolean(readError) || !parsedHeaders.length || !parsedRows.length}
               >
                 <span>ESCOLHER COLUNAS</span>
                 <span className="btn-arrow">→</span>
@@ -709,6 +649,7 @@ export default function ImportarAtletasModal({
               Associe cada coluna detectada na planilha ao campo correspondente no sistema:
             </p>
 
+            {fileName && <p className="spreadsheet-file-info" role="status">{fileName}{fileSheet && ` · Aba: ${fileSheet}`} · {parsedRows.length} registros</p>}
             {/* BARRA DE ADICIONAR NOVO CAMPO / PCD */}
             <div className="custom-fields-toolbar">
               <div className="custom-fields-toolbar-info">
