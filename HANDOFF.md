@@ -10,18 +10,18 @@
 
 ## Última atualização
 
-- **Quando/autor/fase:** 2026-12-23 · Codex/Tony · Fase A · intervalo `2b39127..a812b76`.
-- **Pedido/entrega:** corrigir importação de XLSX e ampliar formatos. Leitor SheetJS CE fixado e compartilhado pelos dois modais, estados de leitura/erro/repetição, CSV/TSV com aspas e confirmação da associação após resposta do servidor.
-- **Validação:** 216 testes passaram (22 regressões do leitor); build ok; lint sem erros e 4 avisos anteriores. Chromium isolado abriu o XLSX real com 1.000 registros em ambos os modais, recuperação após erro e confirmação com dados sintéticos.
-- **Riscos/pendências:** falha original não reproduzida no navegador local; dados reais ficaram no aparelho. Homologação no computador do cliente e autorização de publicação pendentes.
-- **Próximo:** publicar candidato via CI autorizado e conferir o XLSX no dispositivo do cliente.
+- **Quando/autor/fase:** 2026-12-23 10:14 BRT · Codex/Tony · Fase A publicada com autorização do Yuri · intervalo `2b39127..1f0fb01`.
+- **Entrega:** importação multiformato (XLSX, XLS, XLSM, XLSB, ODS, FODS, XML, CSV, TSV, TXT) publicada via GitHub Actions; release `1f0fb014527d`, execução `51340875116`.
+- **Validação:** validate/preflight/deploy sucesso; 22 regressões do leitor no CI; snapshot conferido por hash, integridade preservada em 11 eventos, 23.412 atletas e 7.092 entregas. Ambos os domínios retornaram HTTP 200 e serviram o bundle e os dois módulos do leitor idênticos ao build local por SHA-256.
+- **Próximo:** cliente atualizar o navegador e homologar a seleção da planilha XLSX original.
 
 ## Penúltima atualização
 
-- **Quando/autor/fase:** 2026-12-11 04:49 BRT · Codex/Tony · Fase A publicada com autorização do Yuri · intervalo `c3fc4db..975806c`.
-- **Entrega:** webcam da foto de retirada publicada via GitHub Actions. Release `975806c9760b`, execução `48739369423`.
-- **Validação:** validate, preflight e deploy concluídos. Snapshot conferido por hash; integridade preservada em 9 eventos, 21.263 atletas e 4.722 entregas. Os dois domínios públicos retornaram HTTP 200 no healthcheck e serviram `index-67ZBoW01.js`, idêntico ao build local por SHA-256.
-- **Pendência:** Yuri homologar o clique em Retirado por, a captura e o salvamento com webcam física e conferir a captura no celular.
+- **Quando/autor/fase:** 2026-12-23 · Codex/Tony · Fase A · intervalo `2b39127..a812b76`.
+- **Pedido/entrega:** corrigir importação de XLSX e ampliar formatos. Leitor SheetJS CE fixado e compartilhado pelos dois modais, estados de leitura/erro/repetição, CSV/TSV com aspas e confirmação da associação após resposta do servidor.
+- **Validação:** 216 testes passaram (22 regressões do leitor); build ok; lint sem erros e 4 avisos anteriores. Chromium isolado abriu o XLSX real com 1.000 registros em ambos os modais, recuperação após erro e confirmação com dados sintéticos.
+- **Riscos/pendências:** falha original não reproduzida no navegador local; dados reais ficaram no aparelho. Homologação no computador do cliente pendente nesta etapa anterior ao deploy.
+- **Próximo:** publicar candidato via CI autorizado e conferir o XLSX no dispositivo do cliente.
 
 ## Estado atual (verificado em 2026-09-28)
 
@@ -43,5 +43,5 @@
 
 ## Últimas entregas (mais recente primeiro; arquivo em `docs/handoff/`)
 
-- 2026-12-23 · Codex/Tony · Importação multiformato e estados de leitura corrigidos; marco a812b76.
+- 2026-12-23 · Codex/Tony · Importação multiformato publicada; release 1f0fb01, run 51340875116.
 - 2026-12-11 · Codex/Tony · Webcam na foto da retirada publicada; release 975806c, run 48739369423.
